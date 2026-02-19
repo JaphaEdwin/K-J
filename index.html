@@ -1,0 +1,316 @@
+<!--
+  TWO TRUTHS & A TWIST: CO-OP QUEST
+  ===================================
+  A romantic couples game for two players.
+
+  HOW TO RUN LOCALLY:
+  1. Download all three files: index.html, styles.css, app.js
+  2. Place them in the same folder
+  3. Open index.html in any modern browser (Chrome, Firefox, Safari, Edge)
+  4. No server needed - works offline!
+
+  GITHUB PAGES:
+  1. Push all three files to a GitHub repo
+  2. Go to Settings > Pages > Deploy from branch (main)
+  3. Your game will be live at https://yourusername.github.io/repo-name/
+
+  FILES:
+  - index.html  : Structure & screens
+  - styles.css  : Romantic styling, dark mode, animations
+  - app.js      : Game logic, prompts, scoring, localStorage
+
+  DATA STORED:
+  - tttq_state         : Current game state
+  - tttq_memories      : Saved memories
+  - tttq_custom_prompts: Custom user prompts
+  - tttq_settings      : Theme/sound preferences
+-->
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0" />
+  <meta name="description" content="A romantic co-op couples game — Two Truths & A Twist" />
+  <title>Two Truths & A Twist 💕</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;0,600;1,300;1,400&family=DM+Sans:ital,wght@0,300;0,400;0,500;1,300&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body data-theme="light">
+
+  <!-- MUSIC PLAYER (hidden) -->
+  <div id="musicPlayer" aria-hidden="true"></div>
+
+  <!-- CONFETTI CANVAS -->
+  <canvas id="confettiCanvas" aria-hidden="true"></canvas>
+
+  <!-- GLOBAL TOOLBAR -->
+  <div class="toolbar" role="toolbar" aria-label="Settings">
+    <button class="toolbar-btn" id="themeToggle" aria-label="Toggle dark mode" title="Toggle dark mode">
+      <span class="icon-sun">☀️</span><span class="icon-moon">🌙</span>
+    </button>
+    <button class="toolbar-btn" id="musicToggle" aria-label="Toggle music" title="Toggle music">
+      <span>🎵</span>
+    </button>
+    <button class="toolbar-btn" id="soundToggle" aria-label="Toggle sound effects" title="Toggle sound">
+      <span>🔔</span>
+    </button>
+    <button class="toolbar-btn" id="memoryBtn" aria-label="Memory Map" title="Memory Map">
+      <span>💌</span>
+    </button>
+  </div>
+
+  <!-- APP ROOT -->
+  <main id="app">
+
+    <!-- ══════════════════════════════════════════════ -->
+    <!-- SCREEN 1: WELCOME / SETUP                      -->
+    <!-- ══════════════════════════════════════════════ -->
+    <section id="screen-welcome" class="screen active" aria-label="Welcome Screen">
+      <div class="card welcome-card">
+        <div class="welcome-hero">
+          <div class="rose-icon" aria-hidden="true">🌹</div>
+          <h1 class="game-title">Two Truths<br /><em>&amp; A Twist</em></h1>
+          <p class="game-subtitle">A Co-Op Quest for Two 💕</p>
+        </div>
+
+        <form id="setupForm" novalidate>
+          <div class="field-group">
+            <label for="playerA" class="field-label">Player A's name</label>
+            <input type="text" id="playerA" class="field-input" placeholder="e.g. Alex" maxlength="20" autocomplete="off" required />
+          </div>
+          <div class="field-group">
+            <label for="playerB" class="field-label">Player B's name</label>
+            <input type="text" id="playerB" class="field-input" placeholder="e.g. Jordan" maxlength="20" autocomplete="off" required />
+          </div>
+
+          <div class="section-label">Choose prompt packs</div>
+          <div class="category-grid" id="categoryGrid">
+            <!-- rendered by JS -->
+          </div>
+
+          <div class="field-group">
+            <div class="section-label">Game length</div>
+            <div class="pill-group" id="lengthGroup">
+              <button type="button" class="pill active" data-value="5">5 rounds</button>
+              <button type="button" class="pill" data-value="10">10 rounds</button>
+              <button type="button" class="pill" data-value="15">15 rounds</button>
+              <button type="button" class="pill" data-value="0">Endless ♾</button>
+            </div>
+          </div>
+
+          <button type="submit" class="btn-primary" id="startBtn">Begin our Quest 💫</button>
+
+          <button type="button" class="btn-link" id="customPromptsBtn">+ Add custom prompts</button>
+        </form>
+      </div>
+    </section>
+
+    <!-- ══════════════════════════════════════════════ -->
+    <!-- SCREEN 2: PRIVACY HANDOVER                     -->
+    <!-- ══════════════════════════════════════════════ -->
+    <section id="screen-handover" class="screen" aria-label="Handover Screen" aria-live="polite">
+      <div class="handover-overlay">
+        <div class="handover-content">
+          <div class="handover-rose" aria-hidden="true">🌸</div>
+          <p class="handover-sub">Pass the phone to</p>
+          <h2 class="handover-name" id="handoverName">Player B</h2>
+          <p class="handover-hint">Don't peek! 🙈</p>
+          <button class="btn-primary" id="handoverReadyBtn">I'm ready ✨</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ══════════════════════════════════════════════ -->
+    <!-- SCREEN 3: GAME ROUND                           -->
+    <!-- ══════════════════════════════════════════════ -->
+    <section id="screen-game" class="screen" aria-label="Game Screen">
+      <!-- Progress bar -->
+      <div class="progress-bar-wrap">
+        <div class="progress-bar" id="progressBar"></div>
+      </div>
+
+      <div class="round-meta">
+        <span id="roundLabel" class="round-label">Round 1</span>
+        <span id="stepLabel" class="step-label">Step 1 / 3</span>
+        <div class="scores-mini">
+          <span id="scoreA" class="score-chip">A: 0</span>
+          <span id="scoreB" class="score-chip">B: 0</span>
+        </div>
+      </div>
+
+      <!-- TWIST BANNER -->
+      <div id="twistBanner" class="twist-banner hidden" role="alert">
+        <span class="twist-icon" id="twistIcon">⚡</span>
+        <div class="twist-text">
+          <strong id="twistName">Twist!</strong>
+          <span id="twistDesc"></span>
+        </div>
+      </div>
+
+      <!-- CARD -->
+      <div class="card game-card">
+
+        <!-- STEP 1: ANSWER -->
+        <div id="step-answer" class="step-panel active">
+          <div class="prompt-category" id="promptCategory">Memories</div>
+          <p class="prompt-text" id="promptText">Loading prompt…</p>
+          <p class="turn-indicator" id="turnIndicator">Alex, it's your turn</p>
+
+          <div class="field-group">
+            <div class="answer-wrapper">
+              <input type="text" id="answerInput" class="field-input answer-input"
+                placeholder="Your answer…" maxlength="200" autocomplete="off"
+                aria-label="Your answer" />
+              <button class="toggle-reveal" id="toggleReveal" aria-label="Show/hide answer" type="button">👁</button>
+            </div>
+            <div class="timer-bar-wrap hidden" id="timerWrap">
+              <div class="timer-bar" id="timerBar"></div>
+              <span class="timer-label" id="timerLabel">10s</span>
+            </div>
+          </div>
+
+          <button class="btn-primary" id="submitAnswerBtn">Lock it in 🔒</button>
+        </div>
+
+        <!-- STEP 2: GUESS -->
+        <div id="step-guess" class="step-panel">
+          <p class="prompt-text small" id="guessPromptText"></p>
+          <p class="turn-indicator" id="guessIndicator">Alex, guess what Jordan said…</p>
+
+          <div id="guessChoices" class="guess-choices">
+            <!-- Multiple choice options rendered by JS -->
+          </div>
+
+          <div id="guessFreeText" class="field-group hidden">
+            <input type="text" id="guessFreeInput" class="field-input"
+              placeholder="Your guess…" maxlength="200" autocomplete="off"
+              aria-label="Your guess" />
+          </div>
+
+          <button class="btn-primary" id="submitGuessBtn">Submit guess 🤔</button>
+        </div>
+
+        <!-- STEP 3: REVEAL -->
+        <div id="step-reveal" class="step-panel">
+          <h3 class="reveal-title">✨ The Reveal ✨</h3>
+
+          <div class="reveal-grid">
+            <div class="reveal-card" id="revealA">
+              <div class="reveal-player-name" id="revealNameA">Alex</div>
+              <div class="reveal-label">Answer</div>
+              <div class="reveal-answer" id="revealAnswerA">—</div>
+              <div class="reveal-label">Your guess</div>
+              <div class="reveal-guess" id="revealGuessA">—</div>
+              <div class="reveal-result" id="revealResultA"></div>
+            </div>
+            <div class="reveal-card" id="revealB">
+              <div class="reveal-player-name" id="revealNameB">Jordan</div>
+              <div class="reveal-label">Answer</div>
+              <div class="reveal-answer" id="revealAnswerB">—</div>
+              <div class="reveal-label">Their guess</div>
+              <div class="reveal-guess" id="revealGuessB">—</div>
+              <div class="reveal-result" id="revealResultB"></div>
+            </div>
+          </div>
+
+          <div id="syncBonusBanner" class="sync-bonus hidden">
+            💞 SYNC BONUS! You thought alike!
+          </div>
+
+          <div id="roundScoreBox" class="round-score-box"></div>
+
+          <div class="react-row">
+            <span class="react-label">React:</span>
+            <div class="emoji-btns" id="emojiBtns">
+              <button class="emoji-btn" data-emoji="😂" aria-label="Laugh">😂</button>
+              <button class="emoji-btn" data-emoji="😍" aria-label="Love">😍</button>
+              <button class="emoji-btn" data-emoji="😮" aria-label="Surprised">😮</button>
+              <button class="emoji-btn" data-emoji="🤩" aria-label="Star-struck">🤩</button>
+              <button class="emoji-btn" data-emoji="🥹" aria-label="Moved">🥹</button>
+            </div>
+            <div class="react-display" id="reactDisplay"></div>
+          </div>
+
+          <div class="reveal-actions">
+            <button class="btn-secondary" id="saveMemoryBtn">💌 Save as Memory</button>
+            <button class="btn-primary" id="nextRoundBtn">Next round →</button>
+          </div>
+        </div>
+
+      </div><!-- .game-card -->
+    </section>
+
+    <!-- ══════════════════════════════════════════════ -->
+    <!-- SCREEN 4: RESULTS                              -->
+    <!-- ══════════════════════════════════════════════ -->
+    <section id="screen-results" class="screen" aria-label="Results Screen">
+      <div class="card results-card">
+        <div class="results-crown" aria-hidden="true">👑</div>
+        <h2 class="results-title" id="resultsTitle">Game Over!</h2>
+        <p class="results-winner" id="resultsWinner"></p>
+
+        <div class="stats-grid" id="statsGrid"></div>
+
+        <div class="results-actions">
+          <button class="btn-primary" id="playAgainBtn">Play Again 💕</button>
+          <button class="btn-secondary" id="endlessBtn">Endless Mode ♾</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ══════════════════════════════════════════════ -->
+    <!-- SCREEN 5: MEMORY MAP                           -->
+    <!-- ══════════════════════════════════════════════ -->
+    <section id="screen-memories" class="screen" aria-label="Memory Map">
+      <div class="card memories-card">
+        <button class="btn-back" id="memoriesBack" aria-label="Back to game">← Back</button>
+        <h2 class="memories-title">💌 Memory Map</h2>
+        <p class="memories-subtitle">Your shared moments, saved forever.</p>
+
+        <div class="memories-toolbar">
+          <input type="search" id="memorySearch" class="field-input small-input" placeholder="Search memories…" aria-label="Search memories" />
+          <select id="memoryCategoryFilter" class="field-select" aria-label="Filter by category">
+            <option value="">All categories</option>
+          </select>
+        </div>
+
+        <div id="memoriesList" class="memories-list" aria-live="polite">
+          <!-- rendered by JS -->
+        </div>
+
+        <div class="memories-footer">
+          <button class="btn-secondary" id="exportMemoriesBtn">Export JSON 📥</button>
+          <button class="btn-link danger" id="clearMemoriesBtn">Clear all</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ══════════════════════════════════════════════ -->
+    <!-- MODAL: CUSTOM PROMPTS                          -->
+    <!-- ══════════════════════════════════════════════ -->
+    <div id="customModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="customModalTitle">
+      <div class="modal-backdrop"></div>
+      <div class="modal-card">
+        <button class="modal-close" id="customModalClose" aria-label="Close">✕</button>
+        <h3 id="customModalTitle">Custom Prompts</h3>
+        <p class="modal-hint">Add your own prompts. They'll appear in the game and be saved locally.</p>
+        <div class="field-group">
+          <input type="text" id="customPromptInput" class="field-input" placeholder="Enter a prompt…" maxlength="200" />
+          <select id="customPromptCategory" class="field-select" aria-label="Category">
+            <!-- filled by JS -->
+          </select>
+          <button class="btn-primary small" id="addCustomPromptBtn">Add prompt +</button>
+        </div>
+        <div id="customPromptList" class="custom-prompt-list">
+          <!-- rendered by JS -->
+        </div>
+      </div>
+    </div>
+
+  </main><!-- #app -->
+
+  <script src="app.js"></script>
+</body>
+</html>

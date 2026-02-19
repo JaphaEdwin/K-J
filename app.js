@@ -471,10 +471,11 @@ function pickPrompt(forceCategoryLock = null) {
     return catOk && notUsed;
   });
 
-  // If pool exhausted, reset
+  // If pool exhausted with category lock, fall back to no lock; if fully exhausted, reset used list
   if (!pool.length) {
+    if (forceCategoryLock) return pickPrompt(null); // drop the lock, pick freely
     G.usedPromptIds = [];
-    return pickPrompt(forceCategoryLock);
+    return pickPrompt(null);
   }
 
   const pick = pool[Math.floor(Math.random() * pool.length)];
@@ -751,6 +752,12 @@ function renderRevealStep() {
   document.getElementById('revealGuessA').textContent = G.guesses.A || '(no guess)';
   document.getElementById('revealGuessB').textContent = G.guesses.B || '(no guess)';
 
+  // Update guess labels with player names
+  const labelsA = document.querySelectorAll('#revealA .reveal-label');
+  if (labelsA[1]) labelsA[1].textContent = `${G.players.A}'s guess of ${G.players.B}`;
+  const labelsB = document.querySelectorAll('#revealB .reveal-label');
+  if (labelsB[1]) labelsB[1].textContent = `${G.players.B}'s guess of ${G.players.A}`;
+
   // Score calculation
   const result = scoreRound();
 
@@ -807,7 +814,7 @@ function renderRevealStep() {
   `;
   scoreBox.innerHTML += questHTML;
 
-  // Reactions
+  // Reactions — reset for this round (reactions happen AFTER scoring)
   G.reactions = [];
   document.getElementById('reactDisplay').textContent = '';
   document.querySelectorAll('.emoji-btn').forEach(btn => {
@@ -822,14 +829,21 @@ function renderRevealStep() {
     };
   });
 
-  // Save memory button
-  document.getElementById('saveMemoryBtn').onclick = () => saveMemory();
+  // Save memory button — capture reactions at save-time, not score-time
+  document.getElementById('saveMemoryBtn').onclick = () => {
+    // Update the last history entry with current reactions before saving
+    if (G.roundHistory.length) {
+      G.roundHistory[G.roundHistory.length - 1].reactions = [...G.reactions];
+    }
+    saveMemory();
+  };
   document.getElementById('nextRoundBtn').onclick = () => nextRound();
 }
 
 function scoreRound() {
-  const simAB = similarity(G.answers.A, G.guesses.A); // A guessed B's answer
-  const simBA = similarity(G.answers.B, G.guesses.B); // B guessed A's answer
+  // A guesses B's answer; B guesses A's answer
+  const simAB = similarity(G.answers.B, G.guesses.A); // how well A guessed B's answer
+  const simBA = similarity(G.answers.A, G.guesses.B); // how well B guessed A's answer
 
   const exactA = simAB >= 0.95;
   const partialA = !exactA && simAB >= 0.7;
@@ -912,7 +926,7 @@ function showResults() {
   // Stats
   const syncCount = G.roundHistory.filter(r => r.sync).length;
   const perfectGuesses = G.roundHistory.filter(r => r.exactA || r.exactB).length;
-  const reactedRound = G.roundHistory.sort((a, b) => b.reactions.length - a.reactions.length)[0];
+  const reactedRound = [...G.roundHistory].sort((a, b) => b.reactions.length - a.reactions.length)[0];
   const funniest = reactedRound ? reactedRound.prompt.text : '—';
 
   const statsGrid = document.getElementById('statsGrid');
